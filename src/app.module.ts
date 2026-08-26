@@ -16,6 +16,7 @@ import { BlogsModule } from './blog/blog.module';
 import { JobPostingsModule } from './job-posting/job-posting.module';
 import { JobApplicationsModule } from './job-applications/job-applications.module';
 import { UsersModule } from './users/users.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 
 @Module({
@@ -40,6 +41,7 @@ import { UsersModule } from './users/users.module';
     JobPostingsModule,
     JobApplicationsModule,
     UsersModule,
+    AnalyticsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
