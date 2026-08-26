@@ -99,7 +99,9 @@ import {
       },
     ]),
   ],
+
   controllers: [AnalyticsController],
+
   providers: [AnalyticsService],
 })
 export class AnalyticsModule {}

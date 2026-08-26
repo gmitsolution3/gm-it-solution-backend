@@ -1,14 +1,6 @@
-import {
-  Injectable,
-} from '@nestjs/common';
-
-import {
-  InjectModel,
-} from '@nestjs/mongoose';
-
-import {
-  Model,
-} from 'mongoose';
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
 import {
   User,
@@ -100,13 +92,15 @@ export class AnalyticsService {
     private readonly sliderModel: Model<TSlider>,
   ) {}
 
+  // ============================================================
+  // MAIN ROUTER
+  // ============================================================
+
   async getAnalytics(query: AnalyticsQueryDto) {
-    const tab = query.tab ?? AnalyticsTab.OVERVIEW;
+    const tab =
+      query.tab ?? AnalyticsTab.OVERVIEW;
 
     switch (tab) {
-      case AnalyticsTab.OVERVIEW:
-        return this.getOverview(query);
-
       case AnalyticsTab.USERS:
         return this.getUsersAnalytics(query);
 
@@ -134,843 +128,89 @@ export class AnalyticsService {
       case AnalyticsTab.GROWTH:
         return this.getGrowthAnalytics(query);
 
+      case AnalyticsTab.OVERVIEW:
       default:
         return this.getOverview(query);
     }
   }
 
+  // ============================================================
+  // HELPERS
+  // ============================================================
+
   private getDateFilter(query: AnalyticsQueryDto) {
     const filter: Record<string, any> = {};
 
-    if (query.from || query.to) {
-      filter.createdAt = {};
+    if (!query.from && !query.to) {
+      return filter;
+    }
 
-      if (query.from) {
-        filter.createdAt.$gte = new Date(query.from);
-      }
+    filter.createdAt = {};
 
-      if (query.to) {
-        const to = new Date(query.to);
+    if (query.from) {
+      filter.createdAt.$gte =
+        new Date(query.from);
+    }
 
-        // Include the complete "to" day.
-        to.setHours(23, 59, 59, 999);
+    if (query.to) {
+      const end = new Date(query.to);
 
-        filter.createdAt.$lte = to;
-      }
+      end.setHours(
+        23,
+        59,
+        59,
+        999,
+      );
+
+      filter.createdAt.$lte = end;
     }
 
     return filter;
   }
 
-  private async getOverview(query: AnalyticsQueryDto) {
-    const dateFilter = this.getDateFilter(query);
-
-    const [
-      users,
-      admins,
-      services,
-      portfolios,
-      caseStudies,
-      teamMembers,
-      blogs,
-      featuredBlogs,
-      jobPostings,
-      activeJobs,
-      jobApplications,
-      leadershipMessages,
-      sliders,
-    ] = await Promise.all([
-      this.userModel.countDocuments(dateFilter),
-
-      this.userModel.countDocuments({
-        ...dateFilter,
-        role: 'admin',
-      }),
-
-      this.serviceModel.countDocuments(dateFilter),
-
-      this.portfolioModel.countDocuments(dateFilter),
-
-      this.caseStudyModel.countDocuments(dateFilter),
-
-      this.teamMemberModel.countDocuments(dateFilter),
-
-      this.blogModel.countDocuments(dateFilter),
-
-      this.blogModel.countDocuments({
-        ...dateFilter,
-        featured: true,
-      }),
-
-      this.jobPostingModel.countDocuments(dateFilter),
-
-      this.jobPostingModel.countDocuments({
-        ...dateFilter,
-        isActive: true,
-      }),
-
-      this.jobApplicationModel.countDocuments(dateFilter),
-
-      this.leadershipMessageModel.countDocuments(dateFilter),
-
-      this.sliderModel.countDocuments(dateFilter),
-    ]);
-
+  private getFilters(query: AnalyticsQueryDto) {
     return {
-      success: true,
-      tab: AnalyticsTab.OVERVIEW,
-      filters: this.getFilterResponse(query),
-      data: {
-        users: {
-          total: users,
-          admins,
-          regularUsers: users - admins,
-        },
-
-        services: {
-          total: services,
-        },
-
-        portfolios: {
-          total: portfolios,
-        },
-
-        caseStudies: {
-          total: caseStudies,
-        },
-
-        team: {
-          total: teamMembers,
-        },
-
-        blog: {
-          total: blogs,
-          featured: featuredBlogs,
-        },
-
-        recruitment: {
-          jobs: jobPostings,
-          activeJobs,
-          applications: jobApplications,
-        },
-
-        leadership: {
-          total: leadershipMessages,
-        },
-
-        sliders: {
-          total: sliders,
-        },
-      },
+      from: query.from ?? null,
+      to: query.to ?? null,
+      period:
+        query.period ??
+        AnalyticsPeriod.MONTHLY,
     };
   }
 
-  private async getUsersAnalytics(
-    query: AnalyticsQueryDto,
+  private getDateFormat(
+    period: AnalyticsPeriod,
   ) {
-    const dateFilter = this.getDateFilter(query);
+    switch (period) {
+      case AnalyticsPeriod.DAILY:
+        return '%Y-%m-%d';
 
-    const [
-      total,
-      admins,
-      regularUsers,
-      verified,
-      unverified,
-    ] = await Promise.all([
-      this.userModel.countDocuments(dateFilter),
+      case AnalyticsPeriod.WEEKLY:
+        return '%G-W%V';
 
-      this.userModel.countDocuments({
-        ...dateFilter,
-        role: 'admin',
-      }),
+      case AnalyticsPeriod.YEARLY:
+        return '%Y';
 
-      this.userModel.countDocuments({
-        ...dateFilter,
-        role: 'user',
-      }),
-
-      this.userModel.countDocuments({
-        ...dateFilter,
-        emailVerified: true,
-      }),
-
-      this.userModel.countDocuments({
-        ...dateFilter,
-        emailVerified: false,
-      }),
-    ]);
-
-    const byRole = await this.userModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $group: {
-          _id: '$role',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          role: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.USERS,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        admins,
-        regularUsers,
-        verified,
-        unverified,
-        byRole,
-      },
-    };
+      case AnalyticsPeriod.MONTHLY:
+      default:
+        return '%Y-%m';
+    }
   }
 
-  private async getServicesAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const total = await this.serviceModel.countDocuments(
-      dateFilter,
-    );
-
-    const technologies = await this.serviceModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $unwind: '$technologies',
-      },
-      {
-        $group: {
-          _id: '$technologies',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          technology: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.SERVICES,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        technologies,
-      },
-    };
-  }
-
-  private async getPortfoliosAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const total = await this.portfolioModel.countDocuments(
-      dateFilter,
-    );
-
-    const byCategory = await this.portfolioModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $group: {
-          _id: '$category',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          category: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    const recent = await this.portfolioModel
-      .find(dateFilter)
-      .select('title category url createdAt')
-      .sort({ createdAt: -1 })
-      .limit(10)
-      .lean();
-
-    return {
-      success: true,
-      tab: AnalyticsTab.PORTFOLIOS,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        byCategory,
-        recent,
-      },
-    };
-  }
-
-  private async getCaseStudiesAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const total = await this.caseStudyModel.countDocuments(
-      dateFilter,
-    );
-
-    const byPortfolio =
-      await this.caseStudyModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $group: {
-            _id: '$portfolioId',
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-
-    const technologyUsage =
-      await this.caseStudyModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $unwind: '$technologies',
-        },
-        {
-          $group: {
-            _id: '$technologies',
-          count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $project: {
-            _id: 0,
-            technology: '$_id',
-            count: 1,
-          },
-        },
-        {
-          $sort: {
-            count: -1,
-          },
-        },
-      ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.CASE_STUDIES,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        byPortfolio,
-        technologyUsage,
-      },
-    };
-  }
-
-  private async getTeamAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const total = await this.teamMemberModel.countDocuments(
-      dateFilter,
-    );
-
-    const byRole = await this.teamMemberModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $group: {
-          _id: '$role',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          role: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    const linkedinProfiles =
-      await this.teamMemberModel.countDocuments({
-        ...dateFilter,
-        linkedin: {
-          $exists: true,
-          $nin: [null, ''],
-        },
-      });
-
-    return {
-      success: true,
-      tab: AnalyticsTab.TEAM,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        linkedinProfiles,
-        byRole,
-      },
-    };
-  }
-
-  private async getBlogAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const [
-      total,
-      featured,
-    ] = await Promise.all([
-      this.blogModel.countDocuments(dateFilter),
-
-      this.blogModel.countDocuments({
-        ...dateFilter,
-        featured: true,
-      }),
-    ]);
-
-    const byCategory = await this.blogModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $group: {
-          _id: '$category',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          category: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    const byAuthor = await this.blogModel.aggregate([
-      {
-        $match: dateFilter,
-      },
-      {
-        $group: {
-          _id: '$author',
-          count: {
-            $sum: 1,
-          },
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          author: '$_id',
-          count: 1,
-        },
-      },
-      {
-        $sort: {
-          count: -1,
-        },
-      },
-    ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.BLOG,
-      filters: this.getFilterResponse(query),
-      data: {
-        total,
-        featured,
-        regular: total - featured,
-        byCategory,
-        byAuthor,
-      },
-    };
-  }
-
-  private async getRecruitmentAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const [
-      totalJobs,
-      activeJobs,
-      totalApplications,
-    ] = await Promise.all([
-      this.jobPostingModel.countDocuments(dateFilter),
-
-      this.jobPostingModel.countDocuments({
-        ...dateFilter,
-        isActive: true,
-      }),
-
-      this.jobApplicationModel.countDocuments(dateFilter),
-    ]);
-
-    const totalOpeningsResult =
-      await this.jobPostingModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $group: {
-            _id: null,
-            totalOpenings: {
-              $sum: '$openings',
-            },
-          },
-        },
-      ]);
-
-    const applicationsByJob =
-      await this.jobApplicationModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $group: {
-            _id: '$jobId',
-            applications: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $lookup: {
-            from: 'jobpostings',
-            localField: '_id',
-            foreignField: '_id',
-            as: 'job',
-          },
-        },
-        {
-          $unwind: {
-            path: '$job',
-            preserveNullAndEmptyArrays: true,
-          },
-        },
-        {
-          $project: {
-            _id: 0,
-            jobId: '$_id',
-            title: '$job.title',
-            department: '$job.department',
-            applications: 1,
-          },
-        },
-        {
-          $sort: {
-            applications: -1,
-          },
-        },
-      ]);
-
-    const byDepartment =
-      await this.jobPostingModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $group: {
-            _id: '$department',
-          count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $project: {
-            _id: 0,
-            department: '$_id',
-            jobs: '$count',
-          },
-        },
-        {
-          $sort: {
-            jobs: -1,
-          },
-        },
-      ]);
-
-    const byEmploymentType =
-      await this.jobPostingModel.aggregate([
-        {
-          $match: dateFilter,
-        },
-        {
-          $group: {
-            _id: '$employmentType',
-            count: {
-              $sum: 1,
-            },
-          },
-        },
-        {
-          $project: {
-            _id: 0,
-            employmentType: '$_id',
-            jobs: '$count',
-          },
-        },
-        {
-          $sort: {
-            jobs: -1,
-          },
-        },
-      ]);
-
-    const totalOpenings =
-      totalOpeningsResult[0]?.totalOpenings ?? 0;
-
-    return {
-      success: true,
-      tab: AnalyticsTab.RECRUITMENT,
-      filters: this.getFilterResponse(query),
-      data: {
-        jobs: {
-          total: totalJobs,
-          active: activeJobs,
-          inactive: totalJobs - activeJobs,
-          totalOpenings,
-        },
-
-        applications: {
-          total: totalApplications,
-          averagePerJob:
-            totalJobs > 0
-              ? Number(
-                  (
-                    totalApplications / totalJobs
-                  ).toFixed(2),
-                )
-              : 0,
-        },
-
-        applicationsByJob,
-        byDepartment,
-        byEmploymentType,
-
-        note: 'Job applications do not currently have a status field, so status-based analytics are not available.',
-      },
-    };
-  }
-
-  private async getContentAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const [
-      sliders,
-      services,
-      portfolios,
-      caseStudies,
-      blogs,
-      teamMembers,
-      leadershipMessages,
-      jobPostings,
-    ] = await Promise.all([
-      this.sliderModel.countDocuments(dateFilter),
-
-      this.serviceModel.countDocuments(dateFilter),
-
-      this.portfolioModel.countDocuments(dateFilter),
-
-      this.caseStudyModel.countDocuments(dateFilter),
-
-      this.blogModel.countDocuments(dateFilter),
-
-      this.teamMemberModel.countDocuments(dateFilter),
-
-      this.leadershipMessageModel.countDocuments(dateFilter),
-
-      this.jobPostingModel.countDocuments(dateFilter),
-    ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.CONTENT,
-      filters: this.getFilterResponse(query),
-      data: {
-        sliders,
-        services,
-        portfolios,
-        caseStudies,
-        blogs,
-        teamMembers,
-        leadershipMessages,
-        jobPostings,
-        totalContentItems:
-          sliders +
-          services +
-          portfolios +
-          caseStudies +
-          blogs +
-          teamMembers +
-          leadershipMessages +
-          jobPostings,
-      },
-    };
-  }
-
-  private async getGrowthAnalytics(
-    query: AnalyticsQueryDto,
-  ) {
-    const dateFilter = this.getDateFilter(query);
-
-    const [
-      users,
-      blogs,
-      portfolios,
-      caseStudies,
-      jobPostings,
-      jobApplications,
-      services,
-    ] = await Promise.all([
-      this.getGrowthByPeriod(
-        this.userModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.blogModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.portfolioModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.caseStudyModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.jobPostingModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.jobApplicationModel,
-        dateFilter,
-        query.period,
-      ),
-
-      this.getGrowthByPeriod(
-        this.serviceModel,
-        dateFilter,
-        query.period,
-      ),
-    ]);
-
-    return {
-      success: true,
-      tab: AnalyticsTab.GROWTH,
-      filters: this.getFilterResponse(query),
-      period: query.period ?? AnalyticsPeriod.MONTHLY,
-      data: {
-        users,
-        blogs,
-        portfolios,
-        caseStudies,
-        jobPostings,
-        jobApplications,
-        services,
-      },
-    };
-  }
-
-  private async getGrowthByPeriod(
+  private async growth(
     model: Model<any>,
-    dateFilter: Record<string, any>,
-    period: AnalyticsPeriod = AnalyticsPeriod.MONTHLY,
+    filter: Record<string, any>,
+    period: AnalyticsPeriod,
   ) {
-    const dateFormat =
-      this.getMongoDateFormat(period);
-
     return model.aggregate([
       {
-        $match: dateFilter,
+        $match: filter,
       },
       {
         $group: {
           _id: {
             $dateToString: {
-              format: dateFormat,
+              format: this.getDateFormat(period),
               date: '$createdAt',
             },
           },
@@ -994,31 +234,1653 @@ export class AnalyticsService {
     ]);
   }
 
-  private getMongoDateFormat(
-    period: AnalyticsPeriod,
+  private async recent(
+    model: Model<any>,
+    filter: Record<string, any>,
+    projection: string,
+    limit = 10,
   ) {
-    switch (period) {
-      case AnalyticsPeriod.DAILY:
-        return '%Y-%m-%d';
-
-      case AnalyticsPeriod.WEEKLY:
-        return '%G-W%V';
-
-      case AnalyticsPeriod.YEARLY:
-        return '%Y';
-
-      case AnalyticsPeriod.MONTHLY:
-      default:
-        return '%Y-%m';
-    }
+    return model
+      .find(filter)
+      .select(projection)
+      .sort({
+        createdAt: -1,
+      })
+      .limit(limit)
+      .lean();
   }
 
-  private getFilterResponse(
+  // ============================================================
+  // OVERVIEW
+  // ============================================================
+
+  private async getOverview(
     query: AnalyticsQueryDto,
   ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const [
+      totalUsers,
+      totalAdmins,
+      totalServices,
+      totalPortfolios,
+      totalCaseStudies,
+      totalTeam,
+      totalBlogs,
+      featuredBlogs,
+      totalJobs,
+      activeJobs,
+      totalApplications,
+      totalLeadership,
+      totalSliders,
+    ] = await Promise.all([
+      this.userModel.countDocuments(filter),
+
+      this.userModel.countDocuments({
+        ...filter,
+        role: 'admin',
+      }),
+
+      this.serviceModel.countDocuments(filter),
+
+      this.portfolioModel.countDocuments(filter),
+
+      this.caseStudyModel.countDocuments(filter),
+
+      this.teamMemberModel.countDocuments(filter),
+
+      this.blogModel.countDocuments(filter),
+
+      this.blogModel.countDocuments({
+        ...filter,
+        featured: true,
+      }),
+
+      this.jobPostingModel.countDocuments(filter),
+
+      this.jobPostingModel.countDocuments({
+        ...filter,
+        isActive: true,
+      }),
+
+      this.jobApplicationModel.countDocuments(filter),
+
+      this.leadershipMessageModel.countDocuments(filter),
+
+      this.sliderModel.countDocuments(filter),
+    ]);
+
+    // ------------------------------------------------------------
+    // Recent data
+    // ------------------------------------------------------------
+
+    const [
+      recentUsers,
+      recentPortfolios,
+      recentBlogs,
+      recentJobs,
+      recentApplications,
+      recentServices,
+    ] = await Promise.all([
+      this.recent(
+        this.userModel,
+        filter,
+        'name email role image createdAt',
+        8,
+      ),
+
+      this.recent(
+        this.portfolioModel,
+        filter,
+        'title category image url createdAt',
+        8,
+      ),
+
+      this.recent(
+        this.blogModel,
+        filter,
+        'title category author image featured date createdAt',
+        8,
+      ),
+
+      this.recent(
+        this.jobPostingModel,
+        filter,
+        'title department employmentType workplaceType openings isActive applicationDeadline createdAt',
+        8,
+      ),
+
+      this.recent(
+        this.jobApplicationModel,
+        filter,
+        'fullName email phone jobId portfolioUrl resume createdAt',
+        8,
+      ),
+
+      this.recent(
+        this.serviceModel,
+        filter,
+        'title image technologies createdAt',
+        8,
+      ),
+    ]);
+
+    // ------------------------------------------------------------
+    // Growth
+    // ------------------------------------------------------------
+
+    const period =
+      query.period ??
+      AnalyticsPeriod.MONTHLY;
+
+    const [
+      userGrowth,
+      blogGrowth,
+      portfolioGrowth,
+      applicationGrowth,
+    ] = await Promise.all([
+      this.growth(
+        this.userModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.blogModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.portfolioModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.jobApplicationModel,
+        filter,
+        period,
+      ),
+    ]);
+
+    // ------------------------------------------------------------
+    // Technology overview
+    // ------------------------------------------------------------
+
+    const technologies =
+      await this.serviceModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $unwind: '$technologies',
+        },
+        {
+          $group: {
+            _id: '$technologies',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            technology: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+        {
+          $limit: 10,
+        },
+      ]);
+
+    // ------------------------------------------------------------
+    // Portfolio categories
+    // ------------------------------------------------------------
+
+    const portfolioCategories =
+      await this.portfolioModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$category',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            category: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]);
+
+    // ------------------------------------------------------------
+    // Blog categories
+    // ------------------------------------------------------------
+
+    const blogCategories =
+      await this.blogModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$category',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            category: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]);
+
+    // ------------------------------------------------------------
+    // Activity feed
+    // ------------------------------------------------------------
+
+    const activity = [
+      ...recentUsers.map((item: any) => ({
+        type: 'user',
+        title: `New user: ${item.name}`,
+        description: item.email,
+        date: item.createdAt,
+        id: item._id,
+      })),
+
+      ...recentPortfolios.map((item: any) => ({
+        type: 'portfolio',
+        title: `New portfolio: ${item.title}`,
+        description: item.category,
+        date: item.createdAt,
+        id: item._id,
+      })),
+
+      ...recentBlogs.map((item: any) => ({
+        type: 'blog',
+        title: `New blog: ${item.title}`,
+        description: item.category,
+        date: item.createdAt,
+        id: item._id,
+      })),
+
+      ...recentJobs.map((item: any) => ({
+        type: 'job',
+        title: `New job: ${item.title}`,
+        description: item.department,
+        date: item.createdAt,
+        id: item._id,
+      })),
+
+      ...recentApplications.map((item: any) => ({
+        type: 'application',
+        title: `New application: ${item.fullName}`,
+        description: item.email,
+        date: item.createdAt,
+        id: item._id,
+      })),
+    ]
+      .sort(
+        (a, b) =>
+          new Date(b.date).getTime() -
+          new Date(a.date).getTime(),
+      )
+      .slice(0, 15);
+
     return {
-      from: query.from ?? null,
-      to: query.to ?? null,
+      success: true,
+
+      tab: AnalyticsTab.OVERVIEW,
+
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          users: {
+            total: totalUsers,
+            admins: totalAdmins,
+            regularUsers:
+              totalUsers - totalAdmins,
+          },
+
+          services: {
+            total: totalServices,
+          },
+
+          portfolios: {
+            total: totalPortfolios,
+          },
+
+          caseStudies: {
+            total: totalCaseStudies,
+          },
+
+          team: {
+            total: totalTeam,
+          },
+
+          blog: {
+            total: totalBlogs,
+            featured: featuredBlogs,
+            regular:
+              totalBlogs - featuredBlogs,
+          },
+
+          recruitment: {
+            totalJobs,
+            activeJobs,
+            inactiveJobs:
+              totalJobs - activeJobs,
+            totalApplications,
+          },
+
+          leadership: {
+            total: totalLeadership,
+          },
+
+          sliders: {
+            total: totalSliders,
+          },
+        },
+
+        trends: {
+          users: userGrowth,
+          blogs: blogGrowth,
+          portfolios: portfolioGrowth,
+          applications: applicationGrowth,
+        },
+
+        breakdowns: {
+          technologies,
+          portfolioCategories,
+          blogCategories,
+        },
+
+        recent: {
+          users: recentUsers,
+          portfolios: recentPortfolios,
+          blogs: recentBlogs,
+          jobs: recentJobs,
+          applications: recentApplications,
+          services: recentServices,
+        },
+
+        activity,
+      },
+    };
+  }
+
+  // ============================================================
+  // USERS
+  // ============================================================
+
+  private async getUsersAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const [
+      total,
+      admins,
+      users,
+      verified,
+      unverified,
+    ] = await Promise.all([
+      this.userModel.countDocuments(filter),
+
+      this.userModel.countDocuments({
+        ...filter,
+        role: 'admin',
+      }),
+
+      this.userModel.countDocuments({
+        ...filter,
+        role: 'user',
+      }),
+
+      this.userModel.countDocuments({
+        ...filter,
+        emailVerified: true,
+      }),
+
+      this.userModel.countDocuments({
+        ...filter,
+        emailVerified: false,
+      }),
+    ]);
+
+    const [
+      byRole,
+      recentUsers,
+      growth,
+    ] = await Promise.all([
+      this.userModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$role',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            role: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.userModel,
+        filter,
+        'name email role image emailVerified createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.userModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.USERS,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          admins,
+          users,
+          verified,
+          unverified,
+          verificationRate:
+            total > 0
+              ? Number(
+                  (
+                    (verified / total) *
+                    100
+                  ).toFixed(2),
+                )
+              : 0,
+        },
+
+        breakdowns: {
+          byRole,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          users: recentUsers,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // SERVICES
+  // ============================================================
+
+  private async getServicesAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const total =
+      await this.serviceModel.countDocuments(
+        filter,
+      );
+
+    const [
+      technologies,
+      recentServices,
+      growth,
+    ] = await Promise.all([
+      this.serviceModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $unwind: '$technologies',
+        },
+        {
+          $group: {
+            _id: '$technologies',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            technology: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.serviceModel,
+        filter,
+        'title description features technologies image createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.serviceModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    const featureStats =
+      await this.serviceModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $project: {
+            featureCount: {
+              $size: {
+                $ifNull: [
+                  '$features',
+                  [],
+                ],
+              },
+            },
+            technologyCount: {
+              $size: {
+                $ifNull: [
+                  '$technologies',
+                  [],
+                ],
+              },
+            },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            averageFeatures: {
+              $avg: '$featureCount',
+            },
+            averageTechnologies: {
+              $avg: '$technologyCount',
+            },
+          },
+        },
+      ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.SERVICES,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          averageFeatures: Number(
+            (
+              featureStats[0]
+                ?.averageFeatures ?? 0
+            ).toFixed(2),
+          ),
+          averageTechnologies: Number(
+            (
+              featureStats[0]
+                ?.averageTechnologies ?? 0
+            ).toFixed(2),
+          ),
+        },
+
+        breakdowns: {
+          technologies,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          services: recentServices,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // PORTFOLIOS
+  // ============================================================
+
+  private async getPortfoliosAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const total =
+      await this.portfolioModel.countDocuments(
+        filter,
+      );
+
+    const [
+      categories,
+      recentPortfolios,
+      growth,
+    ] = await Promise.all([
+      this.portfolioModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$category',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            category: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.portfolioModel,
+        filter,
+        'title category description image url createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.portfolioModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.PORTFOLIOS,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          categories: categories.length,
+        },
+
+        breakdowns: {
+          categories,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          portfolios: recentPortfolios,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // CASE STUDIES
+  // ============================================================
+
+  private async getCaseStudiesAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const total =
+      await this.caseStudyModel.countDocuments(
+        filter,
+      );
+
+    const [
+      technologies,
+      portfolioBreakdown,
+      recentCaseStudies,
+      growth,
+    ] = await Promise.all([
+      this.caseStudyModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $unwind: '$technologies',
+        },
+        {
+          $group: {
+            _id: '$technologies',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            technology: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.caseStudyModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$portfolioId',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            portfolioId: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.caseStudyModel,
+        filter,
+        'portfolioId overview challenge solution features technologies results createdAt',
+        10,
+      ),
+
+      this.growth(
+        this.caseStudyModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.CASE_STUDIES,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          technologiesUsed:
+            technologies.length,
+          portfoliosWithCaseStudies:
+            portfolioBreakdown.length,
+        },
+
+        breakdowns: {
+          technologies,
+          portfolios:
+            portfolioBreakdown,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          caseStudies:
+            recentCaseStudies,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // TEAM
+  // ============================================================
+
+  private async getTeamAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const total =
+      await this.teamMemberModel.countDocuments(
+        filter,
+      );
+
+    const linkedinProfiles =
+      await this.teamMemberModel.countDocuments({
+        ...filter,
+        linkedin: {
+          $exists: true,
+          $nin: ['', null],
+        },
+      });
+
+    const [
+      byRole,
+      recentMembers,
+      growth,
+    ] = await Promise.all([
+      this.teamMemberModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$role',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            role: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.teamMemberModel,
+        filter,
+        'name role image linkedin createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.teamMemberModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.TEAM,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          linkedinProfiles,
+          linkedinCoverage:
+            total > 0
+              ? Number(
+                  (
+                    (linkedinProfiles /
+                      total) *
+                    100
+                  ).toFixed(2),
+                )
+              : 0,
+        },
+
+        breakdowns: {
+          byRole,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          members: recentMembers,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // BLOG
+  // ============================================================
+
+  private async getBlogAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const [
+      total,
+      featured,
+    ] = await Promise.all([
+      this.blogModel.countDocuments(filter),
+
+      this.blogModel.countDocuments({
+        ...filter,
+        featured: true,
+      }),
+    ]);
+
+    const [
+      categories,
+      authors,
+      recentBlogs,
+      growth,
+    ] = await Promise.all([
+      this.blogModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$category',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            category: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.blogModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$author',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            author: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.blogModel,
+        filter,
+        'title excerpt category author date readTime image featured createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.blogModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.BLOG,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          featured,
+          regular:
+            total - featured,
+
+          featuredRate:
+            total > 0
+              ? Number(
+                  (
+                    (featured / total) *
+                    100
+                  ).toFixed(2),
+                )
+              : 0,
+        },
+
+        breakdowns: {
+          categories,
+          authors,
+        },
+
+        trends: {
+          growth,
+        },
+
+        recent: {
+          blogs: recentBlogs,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // RECRUITMENT
+  // ============================================================
+
+  private async getRecruitmentAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const [
+      totalJobs,
+      activeJobs,
+      totalApplications,
+    ] = await Promise.all([
+      this.jobPostingModel.countDocuments(filter),
+
+      this.jobPostingModel.countDocuments({
+        ...filter,
+        isActive: true,
+      }),
+
+      this.jobApplicationModel.countDocuments(
+        filter,
+      ),
+    ]);
+
+    const [
+      departments,
+      employmentTypes,
+      workplaceTypes,
+      experienceLevels,
+      recentJobs,
+      recentApplications,
+      applicationGrowth,
+    ] = await Promise.all([
+      this.jobPostingModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$department',
+            jobs: {
+              $sum: 1,
+            },
+            openings: {
+              $sum: '$openings',
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            department: '$_id',
+            jobs: 1,
+            openings: 1,
+          },
+        },
+        {
+          $sort: {
+            jobs: -1,
+          },
+        },
+      ]),
+
+      this.jobPostingModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$employmentType',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            employmentType: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.jobPostingModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$workplaceType',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            workplaceType: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.jobPostingModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$experienceLevel',
+            count: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            experienceLevel: '$_id',
+            count: 1,
+          },
+        },
+        {
+          $sort: {
+            count: -1,
+          },
+        },
+      ]),
+
+      this.recent(
+        this.jobPostingModel,
+        filter,
+        'title department location employmentType workplaceType experienceLevel salaryRange openings isActive applicationDeadline createdAt',
+        15,
+      ),
+
+      this.recent(
+        this.jobApplicationModel,
+        filter,
+        'fullName email phone jobId portfolioUrl resume createdAt',
+        15,
+      ),
+
+      this.growth(
+        this.jobApplicationModel,
+        filter,
+        query.period ??
+          AnalyticsPeriod.MONTHLY,
+      ),
+    ]);
+
+    const openingsResult =
+      await this.jobPostingModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: null,
+            totalOpenings: {
+              $sum: '$openings',
+            },
+            averageOpenings: {
+              $avg: '$openings',
+            },
+          },
+        },
+      ]);
+
+    const openings =
+      openingsResult[0] ?? {
+        totalOpenings: 0,
+        averageOpenings: 0,
+      };
+
+    // ----------------------------------------------------------
+    // Applications by job
+    // ----------------------------------------------------------
+
+    const applicationsByJob =
+      await this.jobApplicationModel.aggregate([
+        {
+          $match: filter,
+        },
+        {
+          $group: {
+            _id: '$jobId',
+            applications: {
+              $sum: 1,
+            },
+          },
+        },
+        {
+          $sort: {
+            applications: -1,
+          },
+        },
+      ]);
+
+    // ----------------------------------------------------------
+    // Application/job ratio
+    // ----------------------------------------------------------
+
+    const applicationRate =
+      totalJobs > 0
+        ? Number(
+            (
+              totalApplications /
+              totalJobs
+            ).toFixed(2),
+          )
+        : 0;
+
+    return {
+      success: true,
+      tab: AnalyticsTab.RECRUITMENT,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          jobs: {
+            total: totalJobs,
+            active: activeJobs,
+            inactive:
+              totalJobs - activeJobs,
+          },
+
+          applications: {
+            total: totalApplications,
+            averagePerJob:
+              applicationRate,
+          },
+
+          openings: {
+            total: openings.totalOpenings,
+            average: Number(
+              (
+                openings.averageOpenings ??
+                0
+              ).toFixed(2),
+            ),
+          },
+        },
+
+        breakdowns: {
+          departments,
+          employmentTypes,
+          workplaceTypes,
+          experienceLevels,
+          applicationsByJob,
+        },
+
+        trends: {
+          applications:
+            applicationGrowth,
+        },
+
+        recent: {
+          jobs: recentJobs,
+          applications:
+            recentApplications,
+        },
+
+        limitations: [
+          'Job applications currently do not contain an application status field.',
+          'Hiring funnel analytics such as shortlisted, interviewed, hired, and rejected cannot currently be calculated.',
+        ],
+      },
+    };
+  }
+
+  // ============================================================
+  // CONTENT
+  // ============================================================
+
+  private async getContentAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const [
+      sliders,
+      services,
+      portfolios,
+      caseStudies,
+      blogs,
+      teamMembers,
+      leadershipMessages,
+      jobPostings,
+    ] = await Promise.all([
+      this.sliderModel.countDocuments(filter),
+
+      this.serviceModel.countDocuments(filter),
+
+      this.portfolioModel.countDocuments(filter),
+
+      this.caseStudyModel.countDocuments(filter),
+
+      this.blogModel.countDocuments(filter),
+
+      this.teamMemberModel.countDocuments(filter),
+
+      this.leadershipMessageModel.countDocuments(filter),
+
+      this.jobPostingModel.countDocuments(filter),
+    ]);
+
+    const contentBreakdown = [
+      {
+        type: 'sliders',
+        count: sliders,
+      },
+      {
+        type: 'services',
+        count: services,
+      },
+      {
+        type: 'portfolios',
+        count: portfolios,
+      },
+      {
+        type: 'case-studies',
+        count: caseStudies,
+      },
+      {
+        type: 'blogs',
+        count: blogs,
+      },
+      {
+        type: 'team-members',
+        count: teamMembers,
+      },
+      {
+        type: 'leadership-messages',
+        count: leadershipMessages,
+      },
+      {
+        type: 'job-postings',
+        count: jobPostings,
+      },
+    ];
+
+    const total =
+      contentBreakdown.reduce(
+        (sum, item) =>
+          sum + item.count,
+        0,
+      );
+
+    const [
+      recentBlogs,
+      recentPortfolios,
+      recentServices,
+      recentJobs,
+    ] = await Promise.all([
+      this.recent(
+        this.blogModel,
+        filter,
+        'title category author image featured createdAt',
+        5,
+      ),
+
+      this.recent(
+        this.portfolioModel,
+        filter,
+        'title category image url createdAt',
+        5,
+      ),
+
+      this.recent(
+        this.serviceModel,
+        filter,
+        'title image technologies createdAt',
+        5,
+      ),
+
+      this.recent(
+        this.jobPostingModel,
+        filter,
+        'title department isActive openings createdAt',
+        5,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.CONTENT,
+      filters: this.getFilters(query),
+
+      data: {
+        summary: {
+          total,
+          contentTypes:
+            contentBreakdown.length,
+        },
+
+        breakdowns: {
+          content: contentBreakdown,
+        },
+
+        recent: {
+          blogs: recentBlogs,
+          portfolios: recentPortfolios,
+          services: recentServices,
+          jobs: recentJobs,
+        },
+      },
+    };
+  }
+
+  // ============================================================
+  // GROWTH
+  // ============================================================
+
+  private async getGrowthAnalytics(
+    query: AnalyticsQueryDto,
+  ) {
+    const filter =
+      this.getDateFilter(query);
+
+    const period =
+      query.period ??
+      AnalyticsPeriod.MONTHLY;
+
+    const [
+      users,
+      blogs,
+      portfolios,
+      caseStudies,
+      services,
+      jobPostings,
+      jobApplications,
+      teamMembers,
+    ] = await Promise.all([
+      this.growth(
+        this.userModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.blogModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.portfolioModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.caseStudyModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.serviceModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.jobPostingModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.jobApplicationModel,
+        filter,
+        period,
+      ),
+
+      this.growth(
+        this.teamMemberModel,
+        filter,
+        period,
+      ),
+    ]);
+
+    return {
+      success: true,
+      tab: AnalyticsTab.GROWTH,
+      filters: this.getFilters(query),
+
+      data: {
+        period,
+
+        series: {
+          users,
+          blogs,
+          portfolios,
+          caseStudies,
+          services,
+          jobPostings,
+          jobApplications,
+          teamMembers,
+        },
+
+        availableMetrics: [
+          'users',
+          'blogs',
+          'portfolios',
+          'caseStudies',
+          'services',
+          'jobPostings',
+          'jobApplications',
+          'teamMembers',
+        ],
+      },
     };
   }
 }
