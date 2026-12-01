@@ -52,26 +52,6 @@ describe("backend-express API & validation", () => {
     assert.ok(Array.isArray(body.errorSources) && body.errorSources.length > 0);
   });
 
-  it("POST /api/v1/sliders rejects unknown fields (strict validation)", async () => {
-    const res = await fetch(`${baseUrl}/sliders`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: "Hero",
-        highlight: "Fast",
-        description: "Desc",
-        ctaPrimary: "Start",
-        ctaSecondary: "Learn",
-        image: "https://example.com/img.png",
-        extraUnknownField: "nope",
-      }),
-    });
-    assert.equal(res.status, 400);
-    const body = (await res.json()) as any;
-    assert.equal(body.success, false);
-    assert.equal(body.message, "Validation Error");
-  });
-
   it("POST /api/v1/case-studies rejects invalid Mongo ObjectId for portfolioId", async () => {
     const res = await fetch(`${baseUrl}/case-studies`, {
       method: "POST",

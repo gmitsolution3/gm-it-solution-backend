@@ -6,7 +6,6 @@ import JobPosting from "../job-posting/job-posting.model";
 import LeadershipMessage from "../leadership-message/leadership-message.model";
 import Portfolio from "../portfolios/portfolios.model";
 import Service from "../services/services.model";
-import Slider from "../sliders/sliders.model";
 import TeamMember from "../team-members/team-members.model";
 import User from "../users/users.model";
 import {
@@ -117,7 +116,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
     activeJobs,
     totalApplications,
     totalLeadership,
-    totalSliders,
   ] = await Promise.all([
     User.countDocuments(filter),
     User.countDocuments({ ...filter, role: "admin" }),
@@ -131,7 +129,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
     JobPosting.countDocuments({ ...filter, isActive: true }),
     JobApplication.countDocuments(filter),
     LeadershipMessage.countDocuments(filter),
-    Slider.countDocuments(filter),
   ]);
 
   const [
@@ -265,7 +262,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
           totalApplications,
         },
         leadership: { total: totalLeadership },
-        sliders: { total: totalSliders },
       },
       trends: {
         users: userGrowth,
@@ -698,7 +694,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
   const filter = getDateFilter(query);
 
   const [
-    sliders,
     services,
     portfolios,
     caseStudies,
@@ -707,7 +702,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
     leadershipMessages,
     jobPostings,
   ] = await Promise.all([
-    Slider.countDocuments(filter),
     Service.countDocuments(filter),
     Portfolio.countDocuments(filter),
     CaseStudy.countDocuments(filter),
@@ -718,7 +712,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
   ]);
 
   const contentBreakdown = [
-    { type: "sliders", count: sliders },
     { type: "services", count: services },
     { type: "portfolios", count: portfolios },
     { type: "case-studies", count: caseStudies },

@@ -8,7 +8,6 @@ import jobPostingRoutes from "../modules/job-posting/job-posting.route";
 import leadershipMessageRoutes from "../modules/leadership-message/leadership-message.route";
 import portfoliosRoutes from "../modules/portfolios/portfolios.route";
 import servicesRoutes from "../modules/services/services.route";
-import slidersRoutes from "../modules/sliders/sliders.route";
 import teamMembersRoutes from "../modules/team-members/team-members.route";
 import uploadRoutes from "../modules/upload/upload.route";
 import usersRoutes from "../modules/users/users.route";
@@ -58,10 +57,6 @@ const moduleRoutes: {
   {
     path: "/services",
     route: servicesRoutes,
-  },
-  {
-    path: "/sliders",
-    route: slidersRoutes,
   },
   {
     path: "/team-members",
