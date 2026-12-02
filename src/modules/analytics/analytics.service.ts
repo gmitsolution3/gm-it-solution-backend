@@ -5,7 +5,6 @@ import JobApplication from "../job-applications/job-applications.model";
 import JobPosting from "../job-posting/job-posting.model";
 import LeadershipMessage from "../leadership-message/leadership-message.model";
 import Portfolio from "../portfolios/portfolios.model";
-import Service from "../services/services.model";
 import TeamMember from "../team-members/team-members.model";
 import User from "../users/users.model";
 import {
@@ -106,7 +105,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
   const [
     totalUsers,
     totalAdmins,
-    totalServices,
     totalPortfolios,
     totalCaseStudies,
     totalTeam,
@@ -119,7 +117,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
   ] = await Promise.all([
     User.countDocuments(filter),
     User.countDocuments({ ...filter, role: "admin" }),
-    Service.countDocuments(filter),
     Portfolio.countDocuments(filter),
     CaseStudy.countDocuments(filter),
     TeamMember.countDocuments(filter),
@@ -137,7 +134,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
     recentBlogs,
     recentJobs,
     recentApplications,
-    recentServices,
   ] = await Promise.all([
     recent(User, filter, "name email role image createdAt", 8),
     recent(Portfolio, filter, "title category image url createdAt", 8),
@@ -159,7 +155,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
       "fullName email phone jobId portfolioUrl resume createdAt",
       8,
     ),
-    recent(Service, filter, "title image technologies createdAt", 8),
   ]);
 
   const period = query.period ?? ANALYTICS_PERIOD.MONTHLY;
@@ -171,15 +166,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
       growth(Portfolio, filter, period),
       growth(JobApplication, filter, period),
     ]);
-
-  const technologies = await Service.aggregate([
-    { $match: filter },
-    { $unwind: "$technologies" },
-    { $group: { _id: "$technologies", count: { $sum: 1 } } },
-    { $project: { _id: 0, technology: "$_id", count: 1 } },
-    { $sort: { count: -1 } },
-    { $limit: 10 },
-  ]);
 
   const portfolioCategories = await Portfolio.aggregate([
     { $match: filter },
@@ -246,7 +232,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
           admins: totalAdmins,
           regularUsers: totalUsers - totalAdmins,
         },
-        services: { total: totalServices },
         portfolios: { total: totalPortfolios },
         caseStudies: { total: totalCaseStudies },
         team: { total: totalTeam },
@@ -270,7 +255,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
         applications: applicationGrowth,
       },
       breakdowns: {
-        technologies,
         portfolioCategories,
         blogCategories,
       },
@@ -280,7 +264,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
         blogs: recentBlogs,
         jobs: recentJobs,
         applications: recentApplications,
-        services: recentServices,
       },
       activity,
     },
@@ -326,65 +309,6 @@ const getUsersAnalytics = async (query: TAnalyticsQuery) => {
       breakdowns: { byRole },
       trends: { growth: userGrowth },
       recent: { users: recentUsers },
-    },
-  };
-};
-
-const getServicesAnalytics = async (query: TAnalyticsQuery) => {
-  const filter = getDateFilter(query);
-  const total = await Service.countDocuments(filter);
-
-  const [technologies, recentServices, serviceGrowth] = await Promise.all([
-    Service.aggregate([
-      { $match: filter },
-      { $unwind: "$technologies" },
-      { $group: { _id: "$technologies", count: { $sum: 1 } } },
-      { $project: { _id: 0, technology: "$_id", count: 1 } },
-      { $sort: { count: -1 } },
-    ]),
-    recent(
-      Service,
-      filter,
-      "title description features technologies image createdAt",
-      15,
-    ),
-    growth(Service, filter, query.period ?? ANALYTICS_PERIOD.MONTHLY),
-  ]);
-
-  const featureStats = await Service.aggregate([
-    { $match: filter },
-    {
-      $project: {
-        featureCount: { $size: { $ifNull: ["$features", []] } },
-        technologyCount: { $size: { $ifNull: ["$technologies", []] } },
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        averageFeatures: { $avg: "$featureCount" },
-        averageTechnologies: { $avg: "$technologyCount" },
-      },
-    },
-  ]);
-
-  return {
-    success: true,
-    tab: ANALYTICS_TAB.SERVICES,
-    filters: getFilters(query),
-    data: {
-      summary: {
-        total,
-        averageFeatures: Number(
-          (featureStats[0]?.averageFeatures ?? 0).toFixed(2),
-        ),
-        averageTechnologies: Number(
-          (featureStats[0]?.averageTechnologies ?? 0).toFixed(2),
-        ),
-      },
-      breakdowns: { technologies },
-      trends: { growth: serviceGrowth },
-      recent: { services: recentServices },
     },
   };
 };
@@ -694,7 +618,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
   const filter = getDateFilter(query);
 
   const [
-    services,
     portfolios,
     caseStudies,
     blogs,
@@ -702,7 +625,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
     leadershipMessages,
     jobPostings,
   ] = await Promise.all([
-    Service.countDocuments(filter),
     Portfolio.countDocuments(filter),
     CaseStudy.countDocuments(filter),
     Blog.countDocuments(filter),
@@ -712,7 +634,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
   ]);
 
   const contentBreakdown = [
-    { type: "services", count: services },
     { type: "portfolios", count: portfolios },
     { type: "case-studies", count: caseStudies },
     { type: "blogs", count: blogs },
@@ -723,7 +644,7 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
 
   const total = contentBreakdown.reduce((sum, item) => sum + item.count, 0);
 
-  const [recentBlogs, recentPortfolios, recentServices, recentJobs] =
+  const [recentBlogs, recentPortfolios, recentJobs] =
     await Promise.all([
       recent(
         Blog,
@@ -732,7 +653,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
         5,
       ),
       recent(Portfolio, filter, "title category image url createdAt", 5),
-      recent(Service, filter, "title image technologies createdAt", 5),
       recent(JobPosting, filter, "title department isActive openings createdAt", 5),
     ]);
 
@@ -749,7 +669,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
       recent: {
         blogs: recentBlogs,
         portfolios: recentPortfolios,
-        services: recentServices,
         jobs: recentJobs,
       },
     },
@@ -765,7 +684,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
     blogs,
     portfolios,
     caseStudies,
-    services,
     jobPostings,
     jobApplications,
     teamMembers,
@@ -774,7 +692,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
     growth(Blog, filter, period),
     growth(Portfolio, filter, period),
     growth(CaseStudy, filter, period),
-    growth(Service, filter, period),
     growth(JobPosting, filter, period),
     growth(JobApplication, filter, period),
     growth(TeamMember, filter, period),
@@ -791,7 +708,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
         blogs,
         portfolios,
         caseStudies,
-        services,
         jobPostings,
         jobApplications,
         teamMembers,
@@ -801,7 +717,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
         "blogs",
         "portfolios",
         "caseStudies",
-        "services",
         "jobPostings",
         "jobApplications",
         "teamMembers",
@@ -816,8 +731,6 @@ const getAnalytics = async (query: TAnalyticsQuery) => {
   switch (tab) {
     case ANALYTICS_TAB.USERS:
       return getUsersAnalytics(query);
-    case ANALYTICS_TAB.SERVICES:
-      return getServicesAnalytics(query);
     case ANALYTICS_TAB.PORTFOLIOS:
       return getPortfoliosAnalytics(query);
     case ANALYTICS_TAB.CASE_STUDIES:

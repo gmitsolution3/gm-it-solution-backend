@@ -7,7 +7,6 @@ const analyticsQuerySchema = z.object({
       .enum([
         ANALYTICS_TAB.OVERVIEW,
         ANALYTICS_TAB.USERS,
-        ANALYTICS_TAB.SERVICES,
         ANALYTICS_TAB.PORTFOLIOS,
         ANALYTICS_TAB.CASE_STUDIES,
         ANALYTICS_TAB.TEAM,
