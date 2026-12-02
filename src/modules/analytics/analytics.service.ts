@@ -1,6 +1,5 @@
 import { Model } from "mongoose";
 import Blog from "../blog/blog.model";
-import CaseStudy from "../case-studies/case-studies.model";
 import JobApplication from "../job-applications/job-applications.model";
 import JobPosting from "../job-posting/job-posting.model";
 import LeadershipMessage from "../leadership-message/leadership-message.model";
@@ -106,7 +105,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
     totalUsers,
     totalAdmins,
     totalPortfolios,
-    totalCaseStudies,
     totalTeam,
     totalBlogs,
     featuredBlogs,
@@ -118,7 +116,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
     User.countDocuments(filter),
     User.countDocuments({ ...filter, role: "admin" }),
     Portfolio.countDocuments(filter),
-    CaseStudy.countDocuments(filter),
     TeamMember.countDocuments(filter),
     Blog.countDocuments(filter),
     Blog.countDocuments({ ...filter, featured: true }),
@@ -233,7 +230,6 @@ const getOverview = async (query: TAnalyticsQuery) => {
           regularUsers: totalUsers - totalAdmins,
         },
         portfolios: { total: totalPortfolios },
-        caseStudies: { total: totalCaseStudies },
         team: { total: totalTeam },
         blog: {
           total: totalBlogs,
@@ -345,54 +341,6 @@ const getPortfoliosAnalytics = async (query: TAnalyticsQuery) => {
       breakdowns: { categories },
       trends: { growth: portfolioGrowth },
       recent: { portfolios: recentPortfolios },
-    },
-  };
-};
-
-const getCaseStudiesAnalytics = async (query: TAnalyticsQuery) => {
-  const filter = getDateFilter(query);
-  const total = await CaseStudy.countDocuments(filter);
-
-  const [technologies, portfolioBreakdown, recentCaseStudies, caseStudyGrowth] =
-    await Promise.all([
-      CaseStudy.aggregate([
-        { $match: filter },
-        { $unwind: "$technologies" },
-        { $group: { _id: "$technologies", count: { $sum: 1 } } },
-        { $project: { _id: 0, technology: "$_id", count: 1 } },
-        { $sort: { count: -1 } },
-      ]),
-      CaseStudy.aggregate([
-        { $match: filter },
-        { $group: { _id: "$portfolioId", count: { $sum: 1 } } },
-        { $project: { _id: 0, portfolioId: "$_id", count: 1 } },
-        { $sort: { count: -1 } },
-      ]),
-      recent(
-        CaseStudy,
-        filter,
-        "portfolioId overview challenge solution features technologies results createdAt",
-        10,
-      ),
-      growth(CaseStudy, filter, query.period ?? ANALYTICS_PERIOD.MONTHLY),
-    ]);
-
-  return {
-    success: true,
-    tab: ANALYTICS_TAB.CASE_STUDIES,
-    filters: getFilters(query),
-    data: {
-      summary: {
-        total,
-        technologiesUsed: technologies.length,
-        portfoliosWithCaseStudies: portfolioBreakdown.length,
-      },
-      breakdowns: {
-        technologies,
-        portfolios: portfolioBreakdown,
-      },
-      trends: { growth: caseStudyGrowth },
-      recent: { caseStudies: recentCaseStudies },
     },
   };
 };
@@ -619,14 +567,12 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
 
   const [
     portfolios,
-    caseStudies,
     blogs,
     teamMembers,
     leadershipMessages,
     jobPostings,
   ] = await Promise.all([
     Portfolio.countDocuments(filter),
-    CaseStudy.countDocuments(filter),
     Blog.countDocuments(filter),
     TeamMember.countDocuments(filter),
     LeadershipMessage.countDocuments(filter),
@@ -635,7 +581,6 @@ const getContentAnalytics = async (query: TAnalyticsQuery) => {
 
   const contentBreakdown = [
     { type: "portfolios", count: portfolios },
-    { type: "case-studies", count: caseStudies },
     { type: "blogs", count: blogs },
     { type: "team-members", count: teamMembers },
     { type: "leadership-messages", count: leadershipMessages },
@@ -683,7 +628,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
     users,
     blogs,
     portfolios,
-    caseStudies,
     jobPostings,
     jobApplications,
     teamMembers,
@@ -691,7 +635,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
     growth(User, filter, period),
     growth(Blog, filter, period),
     growth(Portfolio, filter, period),
-    growth(CaseStudy, filter, period),
     growth(JobPosting, filter, period),
     growth(JobApplication, filter, period),
     growth(TeamMember, filter, period),
@@ -707,7 +650,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
         users,
         blogs,
         portfolios,
-        caseStudies,
         jobPostings,
         jobApplications,
         teamMembers,
@@ -716,7 +658,6 @@ const getGrowthAnalytics = async (query: TAnalyticsQuery) => {
         "users",
         "blogs",
         "portfolios",
-        "caseStudies",
         "jobPostings",
         "jobApplications",
         "teamMembers",
@@ -733,8 +674,6 @@ const getAnalytics = async (query: TAnalyticsQuery) => {
       return getUsersAnalytics(query);
     case ANALYTICS_TAB.PORTFOLIOS:
       return getPortfoliosAnalytics(query);
-    case ANALYTICS_TAB.CASE_STUDIES:
-      return getCaseStudiesAnalytics(query);
     case ANALYTICS_TAB.TEAM:
       return getTeamAnalytics(query);
     case ANALYTICS_TAB.BLOG:

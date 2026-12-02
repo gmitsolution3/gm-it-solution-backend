@@ -2,7 +2,6 @@ export const ANALYTICS_TAB = {
   OVERVIEW: "overview",
   USERS: "users",
   PORTFOLIOS: "portfolios",
-  CASE_STUDIES: "case-studies",
   TEAM: "team",
   BLOG: "blog",
   RECRUITMENT: "recruitment",

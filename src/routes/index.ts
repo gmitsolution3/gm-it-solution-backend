@@ -1,7 +1,6 @@
 import { Router } from "express";
 import analyticsRoutes from "../modules/analytics/analytics.route";
 import blogRoutes from "../modules/blog/blog.route";
-import caseStudiesRoutes from "../modules/case-studies/case-studies.route";
 import healthRoutes from "../modules/health/health.route";
 import jobApplicationsRoutes from "../modules/job-applications/job-applications.route";
 import jobPostingRoutes from "../modules/job-posting/job-posting.route";
@@ -32,10 +31,6 @@ const moduleRoutes: {
   {
     path: "/blogs",
     route: blogRoutes,
-  },
-  {
-    path: "/case-studies",
-    route: caseStudiesRoutes,
   },
   {
     path: "/job-applications",
