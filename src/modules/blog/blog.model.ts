@@ -38,6 +38,10 @@ const blogSchema = new Schema<TBlog>(
       type: String,
       required: true,
     },
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
     featured: {
       type: Boolean,
       default: false,

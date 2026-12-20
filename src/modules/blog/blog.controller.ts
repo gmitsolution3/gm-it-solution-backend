@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { blogService } from "./blog.service";
+import { TBlogQuery } from "./blog.types";
 
 const create = catchAsync(async (req: Request, res: Response) => {
   const data = await blogService.create(req.body);
@@ -15,13 +16,14 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const findAll = catchAsync(async (_req: Request, res: Response) => {
-  const data = await blogService.findAll();
+const findAll = catchAsync(async (req: Request, res: Response) => {
+  const result = await blogService.findAll(req.query as TBlogQuery);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    data,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

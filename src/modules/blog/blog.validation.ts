@@ -11,6 +11,7 @@ const createBlogSchema = z.object({
       date: z.string().datetime({ offset: true }).or(z.coerce.date()),
       readTime: z.string().min(1, "Read time is required"),
       image: z.string().min(1, "Image is required"),
+      imagePublicId: z.string().optional(),
       featured: z.boolean().optional(),
     })
     .strict(),

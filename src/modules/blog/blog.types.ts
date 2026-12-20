@@ -7,5 +7,14 @@ export type TBlog = {
   date: Date | string;
   readTime: string;
   image: string;
+  imagePublicId?: string;
   featured?: boolean;
+};
+
+export type TBlogQuery = {
+  page?: string | number;
+  limit?: string | number;
+  search?: string;
+  category?: string;
+  sort?: string;
 };
