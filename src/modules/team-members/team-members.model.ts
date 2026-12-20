@@ -17,8 +17,20 @@ const teamMemberSchema = new Schema<TTeamMember>(
       type: String,
       required: true,
     },
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
     linkedin: {
       type: String,
+    },
+    facebook: {
+      type: String,
+      default: "",
+    },
+    whatsapp: {
+      type: String,
+      default: "",
     },
   },
   {

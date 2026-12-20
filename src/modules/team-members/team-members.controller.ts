@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { teamMembersService } from "./team-members.service";
+import { TTeamMemberQuery } from "./team-members.types";
 
 const create = catchAsync(async (req: Request, res: Response) => {
   const data = await teamMembersService.create(req.body);
@@ -15,14 +16,17 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const findAll = catchAsync(async (_req: Request, res: Response) => {
-  const data = await teamMembersService.findAll();
+const findAll = catchAsync(async (req: Request, res: Response) => {
+  const result = await teamMembersService.findAll(
+    req.query as TTeamMemberQuery,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: "Team members fetched successfully",
-    data,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

@@ -6,7 +6,10 @@ const createTeamMemberSchema = z.object({
       name: z.string().min(1, "Name is required"),
       role: z.string().min(1, "Role is required"),
       image: z.string().min(1, "Image is required"),
-      linkedin: z.string().url("Invalid LinkedIn URL").optional(),
+      imagePublicId: z.string().optional(),
+      linkedin: z.string().url("Invalid LinkedIn URL").or(z.literal("")).optional(),
+      facebook: z.string().url("Invalid Facebook URL").or(z.literal("")).optional(),
+      whatsapp: z.string().trim().max(30, "WhatsApp number is too long").optional(),
     })
     .strict(),
 });
