@@ -9,3 +9,11 @@ export type TJobApplication = {
   portfolioUrl?: string;
   resume: string;
 };
+
+export type TJobApplicationQuery = {
+  page?: string | number;
+  limit?: string | number;
+  search?: string;
+  portfolio?: string;
+  sort?: string;
+};

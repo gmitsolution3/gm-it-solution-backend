@@ -24,3 +24,12 @@ export type TJobPosting = {
   isActive: boolean;
   contactEmail: string;
 };
+
+export type TJobPostingQuery = {
+  page?: string | number;
+  limit?: string | number;
+  search?: string;
+  department?: string;
+  status?: string;
+  sort?: string;
+};

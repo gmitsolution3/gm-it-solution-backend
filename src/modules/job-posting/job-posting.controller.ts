@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { jobPostingService } from "./job-posting.service";
+import { TJobPostingQuery } from "./job-posting.types";
 
 const create = catchAsync(async (req: Request, res: Response) => {
   const data = await jobPostingService.create(req.body);
@@ -15,13 +16,16 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const findAll = catchAsync(async (_req: Request, res: Response) => {
-  const data = await jobPostingService.findAll();
+const findAll = catchAsync(async (req: Request, res: Response) => {
+  const result = await jobPostingService.findAll(
+    req.query as TJobPostingQuery,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    data,
+    meta: result.meta,
+    data: result.data,
   });
 });
 
