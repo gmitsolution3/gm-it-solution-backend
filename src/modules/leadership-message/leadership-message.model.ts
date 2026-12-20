@@ -17,6 +17,10 @@ const leadershipMessageSchema = new Schema<TLeadershipMessage>(
       type: String,
       required: true,
     },
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
     message: {
       type: String,
       required: true,

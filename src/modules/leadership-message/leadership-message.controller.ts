@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { leadershipMessageService } from "./leadership-message.service";
+import { TLeadershipMessageQuery } from "./leadership-message.types";
 
 const create = catchAsync(async (req: Request, res: Response) => {
   const data = await leadershipMessageService.create(req.body);
@@ -15,13 +16,16 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const findAll = catchAsync(async (_req: Request, res: Response) => {
-  const data = await leadershipMessageService.findAll();
+const findAll = catchAsync(async (req: Request, res: Response) => {
+  const result = await leadershipMessageService.findAll(
+    req.query as TLeadershipMessageQuery,
+  );
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
-    data,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

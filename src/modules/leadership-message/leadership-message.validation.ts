@@ -4,8 +4,9 @@ const createLeadershipMessageSchema = z.object({
   body: z
     .object({
       role: z.enum(["chairman", "ceo"]),
-      quote: z.string(),
+      quote: z.string().optional(),
       image: z.string().min(1, "Image is required"),
+      imagePublicId: z.string().optional(),
       message: z.string().min(1, "Message is required"),
       videoUrl: z.string().url("Valid video URL is required"),
     })
