@@ -21,9 +21,17 @@ const portfolioSchema = new Schema<TPortfolio>(
       type: String,
       required: true,
     },
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
     url: {
       type: String,
       required: true,
+    },
+    featured: {
+      type: Boolean,
+      default: false,
     },
   },
   {

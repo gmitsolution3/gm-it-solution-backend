@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { portfoliosService } from "./portfolios.service";
+import { TPortfolioQuery } from "./portfolios.types";
 
 const create = catchAsync(async (req: Request, res: Response) => {
   const newPortfolio = await portfoliosService.create(req.body);
@@ -15,14 +16,15 @@ const create = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-const findAll = catchAsync(async (_req: Request, res: Response) => {
-  const portfolioList = await portfoliosService.findAll();
+const findAll = catchAsync(async (req: Request, res: Response) => {
+  const result = await portfoliosService.findAll(req.query as TPortfolioQuery);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: "All portfolio list.",
-    data: portfolioList,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

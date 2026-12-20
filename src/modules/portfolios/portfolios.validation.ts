@@ -7,7 +7,9 @@ const createPortfolioSchema = z.object({
       category: z.string().min(1, "Category is required"),
       description: z.string().min(1, "Description is required"),
       image: z.string().min(1, "Image is required"),
+      imagePublicId: z.string().optional(),
       url: z.string().url("Valid URL is required"),
+      featured: z.boolean().optional(),
     })
     .strict(),
 });
