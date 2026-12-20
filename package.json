@@ -14,11 +14,13 @@
   "license": "ISC",
   "packageManager": "pnpm@10.0.0",
   "dependencies": {
+    "better-auth": "^1.7.31",
     "cloudinary": "^2.9.0",
     "cors": "^2.8.6",
     "dotenv": "^17.2.0",
     "express": "^5.2.1",
     "http-status": "^2.1.0",
+    "mongodb": "^7.10.1",
     "mongoose": "^9.3.0",
     "multer": "^2.0.2",
     "streamifier": "^0.1.1",

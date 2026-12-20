@@ -1,10 +1,12 @@
 import app from "./app";
 import config from "./config";
 import connectDB from "./config/database";
+import { connectMongoDB } from "./config/mongodb";
 
 async function startServer() {
   try {
     await connectDB();
+    await connectMongoDB();
 
     const server = app.listen(config.port, () => {
       console.log(`app is listening to port ${config.port}`);
