@@ -1,9 +1,9 @@
-import type { auth } from "../config/auth";
+import type { AuthUser } from "../config/auth";
 
 declare global {
   namespace Express {
     interface Request {
-      user?: typeof auth.$Infer.Session.user;
+      user?: AuthUser;
     }
   }
 }

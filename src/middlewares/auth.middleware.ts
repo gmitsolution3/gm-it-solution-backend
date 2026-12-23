@@ -1,9 +1,13 @@
-import { fromNodeHeaders } from "better-auth/node";
 import { NextFunction, Request, Response } from "express";
-import { auth } from "../config/auth";
+import { AuthUser, getAuth } from "../config/auth";
+
+const dynamicImport = new Function(
+  "specifier",
+  "return import(specifier)",
+) as <T = any>(specifier: string) => Promise<T>;
 
 export interface AuthenticatedRequest extends Request {
-  user?: typeof auth.$Infer.Session.user;
+  user?: AuthUser;
 }
 
 export const authenticate = async (
@@ -12,6 +16,11 @@ export const authenticate = async (
   next: NextFunction,
 ) => {
   try {
+    const [{ fromNodeHeaders }, auth] = await Promise.all([
+      dynamicImport("better-auth/node"),
+      getAuth(),
+    ]);
+
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(req.headers),
     });
@@ -32,7 +41,7 @@ export const authenticate = async (
       });
     }
 
-    req.user = session.user;
+    req.user = session.user as AuthUser;
 
     next();
   } catch (error) {
