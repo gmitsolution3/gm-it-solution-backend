@@ -8,6 +8,14 @@ const dynamicImport = new Function(
   "return import(specifier)",
 ) as <T = any>(specifier: string) => Promise<T>;
 
+// Static reference for @vercel/nft file tracing (never executed at runtime)
+if (false) {
+  require("better-auth");
+  require("better-auth/adapters/mongodb");
+  require("better-auth/plugins");
+  require("better-auth/node");
+}
+
 function buildAuth(deps: {
   betterAuth: typeof betterAuth;
   mongodbAdapter: typeof mongodbAdapter;
